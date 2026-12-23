@@ -33,3 +33,35 @@ drop policy if exists atlas_vault_delete_own on public.atlas_vault;
 create policy atlas_vault_delete_own
   on public.atlas_vault for delete to authenticated
   using ((select auth.uid()) = user_id);
+
+-- Laudos PDF ficam em bucket privado e são cifrados no navegador antes do envio.
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('atlas-exams', 'atlas-exams', false, 20972544, array['application/octet-stream'])
+on conflict (id) do update set
+  public = false,
+  file_size_limit = excluded.file_size_limit,
+  allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists atlas_exam_pdf_insert_own on storage.objects;
+create policy atlas_exam_pdf_insert_own
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'atlas-exams'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists atlas_exam_pdf_select_own on storage.objects;
+create policy atlas_exam_pdf_select_own
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'atlas-exams'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
+
+drop policy if exists atlas_exam_pdf_delete_own on storage.objects;
+create policy atlas_exam_pdf_delete_own
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'atlas-exams'
+    and (storage.foldername(name))[1] = (select auth.uid())::text
+  );
